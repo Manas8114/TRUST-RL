@@ -167,13 +167,16 @@ function ExplanationPanel({ explanation }) {
 }
 
 /* ===== Network View ===== */
-function NetworkView({ envInfo }) {
+function NetworkView({ envInfo, onInjectFailure, onClearFailure }) {
     const metrics = envInfo?.slice_metrics || {};
     const sliceNames = ['eMBB-1', 'URLLC-1', 'mMTC-1', 'eMBB-2', 'URLLC-2'];
 
     return (
         <div className="card">
-            <div className="card-title"><span className="icon">🌐</span> Network Slices</div>
+            <div className="card-title">
+                <span className="icon">🌐</span> Network Slices
+                <button className="btn btn-ghost" style={{ float: "right", fontSize: "0.8em" }} onClick={onClearFailure}>Clear All Failures</button>
+            </div>
             <div className="network-slices">
                 {sliceNames.map((name, i) => (
                     <div className="slice-card" key={i}>
@@ -182,6 +185,7 @@ function NetworkView({ envInfo }) {
                         <div className="slice-metric">Latency: <span>{((metrics.latency || [])[i] * 200 || 0).toFixed(0)}ms</span></div>
                         <div className="slice-metric">PDR: <span>{((metrics.pdr || [])[i] * 100 || 0).toFixed(1)}%</span></div>
                         <div className="slice-metric">BW: <span>{((metrics.bandwidth_util || [])[i] * 100 || 0).toFixed(0)}%</span></div>
+                        <button className="btn btn-danger" style={{ marginTop: "10px", width: "100%", fontSize: "0.8em" }} onClick={() => onInjectFailure(i)}>Inject Failure</button>
                     </div>
                 ))}
             </div>
@@ -358,6 +362,12 @@ export default function App() {
         await apiCall('/autonomy', 'POST', { level, operator_id: 'dashboard_user' });
         setAutonomy(level);
     };
+    const handleInjectFailure = async (slice_idx) => {
+        await apiCall(`/inject-failure/${slice_idx}`, 'POST');
+    };
+    const handleClearFailure = async () => {
+        await apiCall('/clear-failure', 'POST');
+    };
 
     return (
         <div className="dashboard">
@@ -403,7 +413,11 @@ export default function App() {
                 onAutonomyChange={handleAutonomyChange}
             />
 
-            <NetworkView envInfo={result.env_info} />
+            <NetworkView
+                envInfo={result.env_info}
+                onInjectFailure={handleInjectFailure}
+                onClearFailure={handleClearFailure}
+            />
 
             <AuditLog safetyEvents={safetyEvents} rewardAlerts={rewardAlerts} />
         </div>

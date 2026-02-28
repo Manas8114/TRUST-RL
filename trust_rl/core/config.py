@@ -70,7 +70,7 @@ class TrainingConfig:
     max_grad_norm: float = 0.5
     batch_size: int = 64
     epochs_per_update: int = 10
-    rollout_steps: int = 2048
+    rollout_steps: int = 5000
     hidden_sizes: List[int] = field(default_factory=lambda: [256, 128, 64])
     total_timesteps: int = 500_000
     device: str = "cpu"

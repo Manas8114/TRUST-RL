@@ -1,5 +1,6 @@
 """Main decision pipeline: State → RL → Safety → Explain → Trust → Execute."""
 
+import os
 import time
 import numpy as np
 from typing import Dict, Optional, Any, Tuple
@@ -49,6 +50,18 @@ class DecisionPipeline:
             max_grad_norm=self.config.training.max_grad_norm,
             device=self.config.training.device,
         )
+
+        self.checkpoint_path = "checkpoints/policy.pt"
+        if os.path.exists(self.checkpoint_path):
+            try:
+                self.agent.load(self.checkpoint_path)
+                logger.info(f"Loaded pre-trained weights from {self.checkpoint_path}")
+            except Exception as e:
+                logger.error(f"Failed to load checkpoint: {e}")
+
+        # Reward smoothing for visualization
+        self._smoothed_reward = 0.0
+        self._reward_alpha = 0.1  # EWMA factor
 
         constraint_bounds = self.env.get_constraint_bounds()
         self.safety = SafetyLayer(num_slices, constraint_bounds, self.config.safety)
@@ -162,12 +175,18 @@ class DecisionPipeline:
         self._last_info = info
         self._step_count += 1
         self._total_reward += reward
+        
+        # Smoothed reward for charting
+        if self._step_count == 1:
+            self._smoothed_reward = reward
+        else:
+            self._smoothed_reward = (self._reward_alpha * reward) + ((1 - self._reward_alpha) * self._smoothed_reward)
 
         if done or truncated:
             self._current_state, _ = self.env.reset()
 
         result = self._build_result(
-            safe_action, reward, info, epistemic_std,
+            safe_action, self._smoothed_reward, info, epistemic_std,
             explanation, trust_result, reward_report,
             safety_events, t_start, "OK"
         )
@@ -216,6 +235,13 @@ class DecisionPipeline:
             "states": [], "actions": [], "log_probs": [],
             "rewards": [], "values": [], "dones": [],
         }
+
+        # Save checkpoint periodically
+        if self.agent._update_count % 5 == 0:
+            try:
+                self.agent.save(self.checkpoint_path)
+            except Exception as e:
+                logger.error(f"Failed to save checkpoint: {e}")
 
         return update_info
 
